@@ -11,7 +11,7 @@ DEEPLOG は、スキューバダイビングのログを記録する Django 5.2(
 開発は Docker Compose で行います。リポジトリは `web` コンテナにバインドマウントされているため、コードを変更すると再ビルドなしで反映されます。起動時にマイグレーションは実行されません。
 
 ```sh
-docker compose up --build                                  # http://localhost:8000 で起動
+docker compose up --build                                  # http://localhost:8001 で起動（コンテナの中は 8000 番）
 docker compose exec web python manage.py migrate
 docker compose exec web python manage.py makemigrations
 docker compose exec web python manage.py createsuperuser   # メールアドレスとユーザー名を入力

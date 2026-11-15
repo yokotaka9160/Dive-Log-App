@@ -7,6 +7,7 @@ from django.db.models.functions import TruncMonth
 from django.urls import reverse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
+from django.utils import timezone
 from django.views.generic import (
     CreateView,
     DeleteView,
@@ -350,7 +351,109 @@ class DashboardView(LoginRequiredMixin, TemplateView):  # ログイン必須の�
             "duration": [log.duration_minutes for log in ordered],  # 折れ線: 潜水時間（分）
             "bottom_temp": [log.w_bottom_temp for log in ordered],  # 折れ線: 水底温度
         }
+
+        # --- 通算本数の累計（月ごと。月別潜水本数を足し上げていく） ---
+        running = 0
+        cumulative = []
+        for value in month_values:
+            running += value
+            cumulative.append(running)
+        context["cumulative_chart"] = {"labels": month_labels, "values": cumulative}
+
+        # --- エントリー方法の内訳（円グラフ） ---
+        context["entry_chart"] = choice_counts(ordered, "entry_way", DiveLog.EntryWay)
+
+        # --- 潜った季節（1〜12 月ごとの本数。年はまとめる。鶏頭図） ---
+        context["season_chart"] = {
+            "labels": [f"{m}月" for m in range(1, 13)],
+            "values": [sum(1 for log in ordered if log.dive_date.month == m) for m in range(1, 13)],
+        }
+
+        # --- 月ごとの平均水温（レーダーチャート。潜っていない月は空にする） ---
+        def monthly_average(field):
+            result = []
+            for m in range(1, 13):
+                values = [getattr(log, field) for log in ordered if log.dive_date.month == m and getattr(log, field) is not None]
+                result.append(round(sum(values) / len(values), 1) if values else None)
+            return result
+        context["temp_chart"] = {
+            "labels": [f"{m}月" for m in range(1, 13)],
+            "surface": monthly_average("surf_temp"),  # 水面温度
+            "bottom": monthly_average("w_bottom_temp"),  # 水底温度
+        }
+
+        # --- 最大深度の分布（5m ごとのヒストグラム） ---
+        depths = [log.max_depth for log in ordered if log.max_depth is not None]
+        top = int(max(depths) // 5 + 1) * 5 if depths else 5  # いちばん深いダイブが入るところまで
+        bins = list(range(0, top, 5))
+        context["depth_hist"] = {
+            "labels": [f"{b}〜{b + 5}m" for b in bins],
+            "values": [sum(1 for d in depths if b <= d < b + 5) for b in bins],
+        }
+
+        # --- 最大深度と潜水時間の関係（散布図。点の色はエントリー方法） ---
+        entry_labels = dict(DiveLog.EntryWay.choices)
+        scatter = {}
+        for number, log in enumerate(ordered, start=1):
+            if log.max_depth is None or log.duration_minutes is None:
+                continue
+            key = str(entry_labels.get(log.entry_way, log.entry_way))
+            scatter.setdefault(key, []).append({
+                "x": log.max_depth, "y": log.duration_minutes,
+                "date": log.dive_date.strftime("%Y/%m/%d"), "number": number,
+            })
+        context["scatter_chart"] = [{"label": k, "points": v} for k, v in scatter.items()]
+
+        # --- 場所ごとの比較（バブルチャート。横 = 平均最大深度、縦 = 平均透明度、大きさ = 本数） ---
+        by_place = {}
+        for log in ordered:
+            by_place.setdefault(log.location or "（場所未入力）", []).append(log)
+        bubbles = []
+        for name, items in by_place.items():
+            bubbles.append({
+                "label": name,
+                "x": round(sum(l.max_depth for l in items) / len(items), 1),
+                "y": round(sum(l.transparency for l in items) / len(items), 1),
+                "count": len(items),
+            })
+        context["place_bubble"] = sorted(bubbles, key=lambda b: -b["count"])[:12]  # 本数の多い 12 か所まで
+
+        # --- 海況の内訳（積み上げ横棒。天気・波・流れ・風の 4 項目） ---
+        context["condition_chart"] = {
+            "rows": ["天気", "波", "流れ", "風"],
+            "items": [
+                choice_counts(ordered, "weather", DiveLog.Weather),
+                choice_counts(ordered, "wave_height", DiveLog.WaveHeight),
+                choice_counts(ordered, "current_str", DiveLog.CurrentStrength),
+                choice_counts(ordered, "wind_speed", DiveLog.WindStrength),
+            ],
+        }
+
+        # --- 潜る曜日と時間帯（ヒートマップ。エントリー時刻を日本時間で数える） ---
+        heat = [[0] * 24 for _ in range(7)]  # heat[曜日（月=0）][時]
+        for log in ordered:
+            if log.entry_date:
+                local = timezone.localtime(log.entry_date)
+                heat[local.weekday()][local.hour] += 1
+        used_hours = [h for h in range(24) if any(heat[d][h] for d in range(7))]
+        first_hour = min(used_hours, default=8)
+        last_hour = max(used_hours, default=17)
+        context["heatmap"] = {
+            "days": ["月", "火", "水", "木", "金", "土", "日"],
+            "hours": list(range(first_hour, last_hour + 1)),  # 潜った時間帯の範囲だけ表示する
+            "counts": [row[first_hour:last_hour + 1] for row in heat],
+            "max": max(max(row) for row in heat),
+        }
         return context  # 用意した context をテンプレートに渡す
+
+
+def choice_counts(logs, field, choices):
+    """選択肢のフィールドを、選択肢の順番で数える（{labels, values}。0 件の選択肢も含める）"""
+    counter = Counter(getattr(log, field) for log in logs)
+    return {
+        "labels": [str(label) for _, label in choices.choices],
+        "values": [counter.get(value, 0) for value, _ in choices.choices],
+    }
 
 PROMPT = """あなたは魚の種類を推定する専門家です。以下の条件に従って、アップロードされた画像に写っている魚の種類を推定してください。
 条件:

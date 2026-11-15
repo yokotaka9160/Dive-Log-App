@@ -34,7 +34,8 @@
   .chart-legend .swatch.rect { width: 14px; height: 12px; border: 0; border-radius: 2px; background: currentColor; }
   .chart-note { color: var(--muted); font-size: 12px; margin: -6px 0 12px; }
   .chart-empty { display: none; color: var(--muted); font-size: 14px; text-align: center; padding: 96px 0; margin: 0; }
-  .chart-box.is-empty .chart-canvas, .chart-box.is-empty .dash-map, .chart-box.is-empty .fish-cloud-wrap { display: none; }
+  .chart-box.is-empty .chart-canvas, .chart-box.is-empty .dash-map, .chart-box.is-empty .fish-cloud-wrap,
+  .chart-box.is-empty .heatmap-scroll, .chart-box.is-empty .heatmap-scale { display: none; }
   .chart-box.is-empty .chart-empty { display: block; }
 
   /* 潜った場所の地図 */
@@ -54,6 +55,15 @@
   }
   .fish-top { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--muted); }
   .fish-top b { color: var(--text); font-weight: 500; }
+
+  /* 潜る曜日と時間帯のヒートマップ（表で作る） */
+  .heatmap-scroll { overflow-x: auto; }
+  .heatmap { border-collapse: separate; border-spacing: 3px; margin: 0 auto; font-size: 11px; color: var(--muted); }
+  .heatmap th { font-weight: 400; padding: 0 4px; white-space: nowrap; }
+  .heatmap td { width: 30px; height: 26px; border-radius: 4px; text-align: center; color: #04141a; font-weight: 700; }
+  .heatmap td.zero { background: rgba(127, 160, 172, .08); color: transparent; }
+  .heatmap-scale { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 10px 0 0; font-size: 11px; color: var(--muted); }
+  .heatmap-scale span { width: 120px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, rgba(47, 224, 196, .15), rgba(47, 224, 196, 1)); }
 </style>
 
 <div class="page-head">
@@ -97,6 +107,18 @@
       <p class="chart-empty">データがありません</p>
     </section>
 
+    <section class="card-panel chart-box">
+      <h2 class="chart-title">エントリー方法</h2>
+      <div class="chart-canvas"><canvas id="entry-chart" aria-label="エントリー方法の内訳"></canvas></div>
+      <p class="chart-empty">データがありません</p>
+    </section>
+    <section class="card-panel chart-box">
+      <h2 class="chart-title">潜った季節</h2>
+      <p class="chart-note">1〜12 月ごとの本数です（年はまとめています）。</p>
+      <div class="chart-canvas"><canvas id="season-chart" aria-label="月ごとの本数（季節）"></canvas></div>
+      <p class="chart-empty">データがありません</p>
+    </section>
+
     <section class="card-panel chart-box wide" id="map-box">
       <h2 class="chart-title">潜った場所</h2>
       <p class="chart-note">
@@ -126,7 +148,7 @@
 
     <section class="card-panel chart-box wide">
       <h2 class="chart-title">推移グラフ</h2>
-      <p class="chart-note">横軸の上の段が潜った日、下の段が年/月です。縦の線が月の区切りです。凡例をクリックすると、項目ごとに表示・非表示を切り替えられます。</p>
+      <p class="chart-note">横軸は上から潜った日・月・年です。縦の線が月と年の区切りです。凡例をクリックすると、項目ごとに表示・非表示を切り替えられます。</p>
       <div class="chart-scroll"><div class="chart-canvas trend"><canvas id="trend-chart" aria-label="タンク残圧・深度・潜水時間・水底温度の推移"></canvas></div></div>
       <p class="chart-scroll-hint" hidden>← 横にスクロールすると、ほかの時期も見られます</p>
       <ul class="chart-legend" id="trend-legend" aria-label="表示する項目"></ul>
@@ -135,13 +157,65 @@
 
     <section class="card-panel chart-box wide">
       <h2 class="chart-title">透明度の推移</h2>
-      <p class="chart-note">横軸の上の段が潜った日、下の段が年/月です。縦の線が月の区切りです。</p>
+      <p class="chart-note">横軸は上から潜った日・月・年です。縦の線が月と年の区切りです。</p>
       <div class="chart-scroll"><div class="chart-canvas short"><canvas id="transparency-chart" aria-label="透明度の推移"></canvas></div></div>
       <p class="chart-scroll-hint" hidden>← 横にスクロールすると、ほかの時期も見られます</p>
       <p class="chart-empty">データがありません</p>
     </section>
+
+    <section class="card-panel chart-box">
+      <h2 class="chart-title">通算本数の累計</h2>
+      <div class="chart-canvas"><canvas id="cumulative-chart" aria-label="通算本数の累計"></canvas></div>
+      <p class="chart-empty">データがありません</p>
+    </section>
+    <section class="card-panel chart-box">
+      <h2 class="chart-title">最大深度の分布</h2>
+      <div class="chart-canvas"><canvas id="depth-hist" aria-label="最大深度の分布"></canvas></div>
+      <p class="chart-empty">データがありません</p>
+    </section>
+
+    <section class="card-panel chart-box">
+      <h2 class="chart-title">最大深度と潜水時間</h2>
+      <p class="chart-note">1 本のダイブが 1 つの点です。</p>
+      <div class="chart-canvas"><canvas id="scatter-chart" aria-label="最大深度と潜水時間の散布図"></canvas></div>
+      <p class="chart-empty">データがありません</p>
+    </section>
+    <section class="card-panel chart-box">
+      <h2 class="chart-title">場所ごとの比較</h2>
+      <p class="chart-note">円が大きいほど本数が多い場所です。</p>
+      <div class="chart-canvas"><canvas id="place-bubble" aria-label="場所ごとの平均最大深度と平均透明度"></canvas></div>
+      <p class="chart-empty">データがありません</p>
+    </section>
+
+    <section class="card-panel chart-box">
+      <h2 class="chart-title">月ごとの平均水温</h2>
+      <div class="chart-canvas"><canvas id="temp-radar" aria-label="月ごとの平均水温"></canvas></div>
+      <p class="chart-empty">データがありません</p>
+    </section>
+    <section class="card-panel chart-box">
+      <h2 class="chart-title">海況の内訳</h2>
+      <div class="chart-canvas"><canvas id="condition-chart" aria-label="天気・波・流れ・風の内訳"></canvas></div>
+      <p class="chart-empty">データがありません</p>
+    </section>
+
+    <section class="card-panel chart-box wide">
+      <h2 class="chart-title">潜る曜日と時間帯</h2>
+      <p class="chart-note">エントリーした曜日と時刻ごとの本数です。色が濃いほど多く潜っています。</p>
+      <div class="heatmap-scroll" id="heatmap"></div>
+      <p class="heatmap-scale">少ない<span></span>多い</p>
+      <p class="chart-empty">データがありません</p>
+    </section>
   </div>
 
+  {{ cumulative_chart|json_script:"cumulative-data" }}
+  {{ entry_chart|json_script:"entry-data" }}
+  {{ season_chart|json_script:"season-data" }}
+  {{ temp_chart|json_script:"temp-data" }}
+  {{ depth_hist|json_script:"depth-data" }}
+  {{ scatter_chart|json_script:"scatter-data" }}
+  {{ place_bubble|json_script:"bubble-data" }}
+  {{ condition_chart|json_script:"condition-data" }}
+  {{ heatmap|json_script:"heatmap-data" }}
   {{ monthly_chart|json_script:"monthly-data" }}
   {{ purpose_chart|json_script:"purpose-data" }}
   {{ trend_chart|json_script:"trend-data" }}
@@ -246,7 +320,7 @@
       // 1本あたりの幅が MIN_PER_DIVE px 未満になるほど枠が狭い（スマホなど）ときだけ、
       // グラフの幅を「1本あたり PER_DIVE px ＋ 縦軸の分」に広げ、枠の中で横にスクロールする
       var MIN_PER_DIVE = 26;  // これより狭いと、日のラベルが重なって間引かれ、年/月も読めなくなる
-      var PER_DIVE = 34;      // スクロールするときの 1本分の幅。日のラベル（2 桁）と、2 本以上の月の「2026/8」が入る幅
+      var PER_DIVE = 34;      // スクロールするときの 1本分の幅。日のラベル（2 桁）と、月の「12月」が入る幅
       function fitScroll(canvas, axesWidth) {
         var inner = canvas.parentElement;           // .chart-canvas（この幅を広げる）
         var scroller = inner.parentElement;         // .chart-scroll（スクロールする枠）
@@ -290,10 +364,11 @@
         });
       }
 
-      // 横軸の設定。表のように 2 段に分けて表示する
-      //   上の段：日（01, 10, 21 …）   … Chart.js の目盛りのラベル
-      //   下の段：年/月（2026/8 …）     … 下の monthBand プラグインが、その月のダイブの幅の真ん中に描く
-      // 月が変わるところに縦線を引き、2 段とも月ごとに区切る（ほかの縦線は引かない）
+      // 横軸の設定。表のように 3 段に分けて表示する
+      //   1 段目：日（01, 10, 21 …）   … Chart.js の目盛りのラベル
+      //   2 段目：月（8月 …）           … 下の monthBand プラグインが、その月のダイブの幅の真ん中に描く
+      //   3 段目：年（2026 …）          … 同じく、その年のダイブの幅の真ん中に描く
+      // 月が変わるところに 1〜2 段目を区切る縦線、年が変わるところに 3 段とも区切る縦線を引く
       function dateAxis() {
         return {
           offset: true,  // 1本ずつの間に区切り線が来るようにする（線 = 前のダイブと次のダイブの境目）
@@ -306,17 +381,22 @@
               return trend.dates[i].slice(8, 10);  // "2026/08/10" → "10"（日だけ。1 桁の日は "01" のように 2 桁）
             }
           },
-          // 下の段（年/月）を描く場所を、横軸の高さに足しておく（凡例が下の段に重ならないように）
+          // 2〜3 段目（月・年）を描く場所を、横軸の高さに足しておく（グラフが 2〜3 段目に重ならないように）
           afterFit: function (scale) {
-            scale.height += MONTH_ROW;
+            scale.height += BAND_ROW * 2;
           },
           grid: { display: false }  // 縦線は、月の境目だけ monthBand プラグインが引く
         };
       }
 
-      // 横軸の下の段（年/月）を描く Chart.js のプラグイン。
-      // 同じ月のダイブをひとまとまりにして、その幅の真ん中に「2026/8」を描き、月の境目に縦線を引く
-      var MONTH_ROW = 22;  // 下の段の高さ（px）
+      // i 本目が、その年の最初のダイブか（= 前のダイブと年が違うか）
+      function isYearStart(i) {
+        return i === 0 || trend.months[i].slice(0, 4) !== trend.months[i - 1].slice(0, 4);
+      }
+
+      // 横軸の 2〜3 段目（月・年）を描く Chart.js のプラグイン。
+      // 同じ月（年）のダイブをひとまとまりにして、その幅の真ん中に「8月」（「2026」）を描き、境目に縦線を引く
+      var BAND_ROW = 20;  // 2 段目・3 段目それぞれの高さ（px）
       var monthBand = {
         id: "monthBand",
         // グラフの線や棒より先に描く（区切り線がデータの後ろに来るように）
@@ -325,52 +405,66 @@
           var ctx = chart.ctx;
           var n = trend.labels.length;
           var half = x.width / n / 2;  // 1本分の幅の半分（offset: true なので、i 本目の位置はマスの真ん中にある）
-          var bottom = x.bottom;  // 横軸の下端（afterFit で下の段の高さを足してある）
-          var top = bottom - MONTH_ROW;  // 上の段（日）の下端 = 下の段の上端
+          var bottom = x.bottom;              // 3 段目（年）の下端 = 横軸の下端（afterFit で 2 段分の高さを足してある）
+          var yearTop = bottom - BAND_ROW;     // 3 段目の上端
+          var monthTop = yearTop - BAND_ROW;   // 2 段目（月）の上端 = 1 段目（日）の下端
 
           ctx.save();
-          ctx.strokeStyle = border;
           ctx.lineWidth = 1;
-          // 上の段と下の段の間の横線
-          ctx.beginPath();
-          ctx.moveTo(x.left, top);
-          ctx.lineTo(x.right, top);
-          ctx.stroke();
+          ctx.strokeStyle = border;
+          // 段と段の間の横線
+          [monthTop, yearTop].forEach(function (y) {
+            ctx.beginPath();
+            ctx.moveTo(x.left, y);
+            ctx.lineTo(x.right, y);
+            ctx.stroke();
+          });
 
           ctx.font = "11px " + Chart.defaults.font.family;
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
+          ctx.fillStyle = muted;
 
-          var start = 0;  // 今の月の最初のダイブ
-          for (var i = 1; i <= n; i++) {
-            if (i < n && !isMonthStart(i)) continue;  // まだ同じ月
-            // start 〜 i-1 本目が 1 つの月（日のラベルが間引かれていても位置が分かるよう、目盛りではなく何本目かで位置を求める）
-            var left = x.getPixelForValue(start) - half;
-            var right = x.getPixelForValue(i - 1) + half;
-            if (start > 0) {
-              // 月の境目の縦線を、グラフの上端から横軸の 2 段目の下まで通して引く
-              ctx.strokeStyle = border;
-              ctx.beginPath();
-              ctx.moveTo(left, chart.chartArea.top);
-              ctx.lineTo(left, top);
-              ctx.stroke();
-              ctx.strokeStyle = muted;  // 横軸の部分は、少しはっきりした色にする
-              ctx.beginPath();
-              ctx.moveTo(left, chart.chartArea.bottom);
-              ctx.lineTo(left, bottom);
-              ctx.stroke();
+          // isStart(i) が true になるところで区切り、各まとまりの真ん中に labelOf(最初の本目) を描く。
+          // 幅が足りないときは shortOf の短いラベル、それでも入らなければ書かない
+          function band(isStart, rowTop, lineBottom, labelOf, shortOf) {
+            var start = 0;  // 今のまとまりの最初のダイブ
+            for (var i = 1; i <= n; i++) {
+              if (i < n && !isStart(i)) continue;  // まだ同じまとまり
+              // start 〜 i-1 本目が 1 つのまとまり（日のラベルが間引かれていても位置が分かるよう、何本目かで位置を求める）
+              var left = x.getPixelForValue(start) - half;
+              var right = x.getPixelForValue(i - 1) + half;
+              if (start > 0) {
+                // 境目の縦線。グラフの中は薄い色、横軸の部分は少しはっきりした色にする
+                ctx.strokeStyle = border;
+                ctx.beginPath();
+                ctx.moveTo(left, chart.chartArea.top);
+                ctx.lineTo(left, chart.chartArea.bottom);
+                ctx.stroke();
+                ctx.strokeStyle = muted;
+                ctx.beginPath();
+                ctx.moveTo(left, chart.chartArea.bottom);
+                ctx.lineTo(left, lineBottom);
+                ctx.stroke();
+              }
+              var width = right - left - 4;
+              var label = labelOf(start);
+              if (ctx.measureText(label).width > width) label = shortOf(start);
+              if (ctx.measureText(label).width <= width) ctx.fillText(label, (left + right) / 2, rowTop + BAND_ROW / 2);
+              start = i;
             }
-            // 年/月のラベル（例: 2026/8）。幅が足りないときは月だけ（例: 8月）、それでも足りなければ書かない
-            var ym = trend.months[start].split("/");
-            var label = ym[0] + "/" + Number(ym[1]);
-            var width = right - left - 4;
-            if (ctx.measureText(label).width > width) label = Number(ym[1]) + "月";
-            if (ctx.measureText(label).width <= width) {
-              ctx.fillStyle = muted;
-              ctx.fillText(label, (left + right) / 2, top + MONTH_ROW / 2);
-            }
-            start = i;
           }
+
+          var monthOf = function (i) { return Number(trend.months[i].slice(5, 7)); };  // "2026/08" → 8
+          var yearOf = function (i) { return trend.months[i].slice(0, 4); };            // "2026/08" → "2026"
+          // 2 段目：月（年が変わるところも月の区切りなので、縦線は 2 段目の下まで）
+          band(isMonthStart, monthTop, yearTop,
+               function (i) { return monthOf(i) + "月"; },
+               function (i) { return String(monthOf(i)); });
+          // 3 段目：年（縦線は 3 段目の下まで通す）
+          band(isYearStart, yearTop, bottom,
+               yearOf,
+               function (i) { return "'" + yearOf(i).slice(2); });  // 狭いときは「'26」
           ctx.restore();
         }
       };
@@ -483,6 +577,239 @@
             }
           }
         });
+      })();
+
+      /* ---------------- いろいろな種類の図表 ---------------- */
+      var palette = [accent, accent2, "#f7b955", "#a78bfa", "#ff8a80"];  // 項目ごとの色（順番に使う）
+
+      // 色に透明度を付ける（"#2fe0c4" → "rgba(47, 224, 196, a)"。#rrggbb 以外はそのまま返す）
+      function alpha(hex, a) {
+        var m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+        if (!m) return hex;
+        return "rgba(" + parseInt(m[1], 16) + ", " + parseInt(m[2], 16) + ", " + parseInt(m[3], 16) + ", " + a + ")";
+      }
+
+      // 通算本数の累計（面グラフ。階段状の線で、本数が増えた月が分かるようにする）
+      draw("cumulative-chart", "cumulative-data", function (d) {
+        return {
+          type: "line",
+          data: { labels: d.labels, datasets: [{
+            label: "通算本数", data: d.values, stepped: true,
+            borderColor: accent, backgroundColor: alpha(accent, 0.18), fill: "origin", pointRadius: 0
+          }] },
+          options: {
+            plugins: { legend: { display: false }, tooltip: { callbacks: { label: function (c) { return "通算 " + c.parsed.y + " 本"; } } } },
+            scales: { x: { ticks: { maxRotation: 0, autoSkipPadding: 8 } }, y: { beginAtZero: true, ticks: { precision: 0 } } }
+          }
+        };
+      });
+
+      // エントリー方法（円グラフ）
+      draw("entry-chart", "entry-data", function (d) {
+        return {
+          type: "pie",
+          data: { labels: d.labels, datasets: [{ data: d.values, backgroundColor: [accent2, "#f7b955"], borderColor: surface, borderWidth: 2 }] },
+          options: { plugins: { legend: { position: "bottom" } } }
+        };
+      });
+
+      // 潜った季節（鶏頭図。扇の大きさが、その月に潜った本数）
+      draw("season-chart", "season-data", function (d) {
+        // 季節ごとに色を分ける（冬: 12〜2 月、春: 3〜5 月、夏: 6〜8 月、秋: 9〜11 月）
+        var seasonColor = ["#34b3e8", "#34b3e8", "#a78bfa", "#a78bfa", "#a78bfa", "#2fe0c4", "#2fe0c4", "#2fe0c4", "#f7b955", "#f7b955", "#f7b955", "#34b3e8"];
+        return {
+          type: "polarArea",
+          data: { labels: d.labels, datasets: [{ data: d.values, backgroundColor: seasonColor.map(function (c) { return alpha(c, 0.6); }), borderColor: surface, borderWidth: 1 }] },
+          options: {
+            plugins: { legend: { display: false } },
+            scales: { r: { beginAtZero: true, ticks: { precision: 0, backdropColor: "transparent" }, grid: { color: border }, angleLines: { color: border },
+                           pointLabels: { display: true, centerPointLabels: true, color: muted, font: { size: 11 } } } }
+          }
+        };
+      });
+
+      // 最大深度の分布（ヒストグラム。棒の間をあけずに並べる）
+      draw("depth-hist", "depth-data", function (d) {
+        return {
+          type: "bar",
+          data: { labels: d.labels, datasets: [{ label: "本数", data: d.values, backgroundColor: alpha(accent2, 0.75), borderColor: accent2, borderWidth: 1, barPercentage: 1, categoryPercentage: 1 }] },
+          options: {
+            plugins: { legend: { display: false } },
+            scales: { x: { ticks: { maxRotation: 0, autoSkipPadding: 6 }, title: { display: true, text: "最大深度" } }, y: { beginAtZero: true, ticks: { precision: 0 }, title: { display: true, text: "本数" } } }
+          }
+        };
+      });
+
+      // 最大深度と潜水時間（散布図。エントリー方法で色を分ける）
+      (function () {
+        var canvas = document.getElementById("scatter-chart");
+        var groups = readJson("scatter-data") || [];
+        if (!groups.length || typeof Chart === "undefined") { markEmpty(canvas); return; }
+        new Chart(canvas, {
+          type: "scatter",
+          data: { datasets: groups.map(function (g, i) {
+            var color = [accent2, "#f7b955"][i % 2];
+            return { label: g.label, data: g.points, backgroundColor: alpha(color, 0.75), borderColor: color, pointRadius: 5, pointHoverRadius: 7 };
+          }) },
+          options: {
+            plugins: {
+              legend: { position: "bottom" },
+              tooltip: { callbacks: {
+                title: function (items) { var p = items[0].raw; return p.number + "本目　" + p.date; },
+                label: function (c) { return c.dataset.label + "：" + c.raw.x + "m・" + c.raw.y + "分"; }
+              } }
+            },
+            scales: {
+              x: { title: { display: true, text: "最大深度 (m)" }, beginAtZero: true },
+              y: { title: { display: true, text: "潜水時間 (分)" }, beginAtZero: true }
+            }
+          }
+        });
+      })();
+
+      // 場所ごとの比較（バブルチャート。円の面積が本数に比例するよう、半径は平方根で決める）
+      (function () {
+        var canvas = document.getElementById("place-bubble");
+        var places = readJson("bubble-data") || [];
+        if (!places.length || typeof Chart === "undefined") { markEmpty(canvas); return; }
+        var maxCount = Math.max.apply(null, places.map(function (p) { return p.count; }));
+        new Chart(canvas, {
+          type: "bubble",
+          data: { datasets: places.map(function (p, i) {
+            var color = palette[i % palette.length];
+            return {
+              label: p.label,
+              data: [{ x: p.x, y: p.y, r: 6 + Math.sqrt(p.count / maxCount) * 20, count: p.count }],
+              backgroundColor: alpha(color, 0.45), borderColor: color, borderWidth: 1.5
+            };
+          }) },
+          options: {
+            plugins: {
+              legend: { position: "bottom", labels: { boxWidth: 10, font: { size: 11 } } },
+              tooltip: { callbacks: { label: function (c) {
+                return c.dataset.label + "：" + c.raw.count + " 本・平均最大深度 " + c.raw.x + "m・平均透明度 " + c.raw.y + "m";
+              } } }
+            },
+            scales: {
+              x: { title: { display: true, text: "平均最大深度 (m)" }, grace: "15%" },
+              y: { title: { display: true, text: "平均透明度 (m)" }, grace: "15%", beginAtZero: true }
+            }
+          }
+        });
+      })();
+
+      // 月ごとの平均水温（レーダーチャート。水面と水底を重ねる）
+      (function () {
+        var canvas = document.getElementById("temp-radar");
+        var d = readJson("temp-data");
+        var has = d && d.surface && (d.surface.some(function (v) { return v !== null; }) || d.bottom.some(function (v) { return v !== null; }));
+        if (!has || typeof Chart === "undefined") { markEmpty(canvas); return; }
+        function ds(label, data, color) {
+          return { label: label, data: data, borderColor: color, backgroundColor: alpha(color, 0.15), pointBackgroundColor: color, spanGaps: true };
+        }
+        new Chart(canvas, {
+          type: "radar",
+          data: { labels: d.labels, datasets: [ds("水面温度", d.surface, "#f7b955"), ds("水底温度", d.bottom, accent2)] },
+          options: {
+            plugins: {
+              legend: { position: "bottom" },
+              tooltip: { callbacks: { label: function (c) { return c.dataset.label + "：" + (c.raw === null ? "—" : c.raw + "℃"); } } }
+            },
+            scales: { r: { ticks: { backdropColor: "transparent", callback: function (v) { return v + "℃"; } }, grid: { color: border }, angleLines: { color: border }, pointLabels: { color: muted, font: { size: 11 } } } }
+          }
+        });
+      })();
+
+      // 海況の内訳（積み上げ横棒。行 = 天気・波・流れ・風、棒の長さ = 割合）
+      (function () {
+        var canvas = document.getElementById("condition-chart");
+        var d = readJson("condition-data");
+        if (!d || !d.items || typeof Chart === "undefined") { markEmpty(canvas); return; }
+        // 行ごとに選択肢が違うので、「行 × 選択肢の順番」で 1 本の棒を作り、0〜100% に直して積み上げる
+        var maxChoices = Math.max.apply(null, d.items.map(function (it) { return it.labels.length; }));
+        var steps = ["#2fe0c4", "#34b3e8", "#f7b955", "#ff8a80"];  // 穏やか → 荒れている の順の色
+        var datasets = [];
+        for (var k = 0; k < maxChoices; k++) {
+          datasets.push({
+            label: String(k),
+            data: d.items.map(function (it) {
+              var total = it.values.reduce(function (a, b) { return a + b; }, 0);
+              return k < it.values.length && total ? Math.round(it.values[k] / total * 1000) / 10 : 0;
+            }),
+            names: d.items.map(function (it) { return it.labels[k] || ""; }),
+            counts: d.items.map(function (it) { return it.values[k] || 0; }),
+            backgroundColor: steps[k % steps.length], borderColor: surface, borderWidth: 1
+          });
+        }
+        new Chart(canvas, {
+          type: "bar",
+          data: { labels: d.rows, datasets: datasets },
+          options: {
+            indexAxis: "y",  // 横向きの棒にする
+            plugins: {
+              legend: { display: false },  // 行ごとに選択肢の名前が違うので、凡例の代わりにツールチップで名前を出す
+              tooltip: { callbacks: { label: function (c) {
+                var name = c.dataset.names[c.dataIndex];
+                return name ? name + "：" + c.dataset.counts[c.dataIndex] + " 本（" + c.raw + "%）" : null;
+              } } }
+            },
+            scales: {
+              x: { stacked: true, min: 0, max: 100, ticks: { callback: function (v) { return v + "%"; } } },
+              y: { stacked: true }
+            }
+          },
+          // 棒の中に選択肢の名前を書く（幅が足りない部分は書かない）
+          plugins: [{
+            id: "segmentLabels",
+            afterDatasetsDraw: function (chart) {
+              var ctx = chart.ctx;
+              ctx.save();
+              ctx.font = "11px " + Chart.defaults.font.family;
+              ctx.textAlign = "center";
+              ctx.textBaseline = "middle";
+              ctx.fillStyle = "#04141a";
+              chart.data.datasets.forEach(function (ds, i) {
+                chart.getDatasetMeta(i).data.forEach(function (bar, j) {
+                  var name = ds.names[j];
+                  if (!name || !ds.data[j]) return;
+                  var w = Math.abs(bar.x - bar.base);
+                  if (ctx.measureText(name).width + 6 <= w) ctx.fillText(name, (bar.x + bar.base) / 2, bar.y);
+                });
+              });
+              ctx.restore();
+            }
+          }]
+        });
+      })();
+
+      // 潜る曜日と時間帯（ヒートマップ。表のマスの色の濃さで本数を表す）
+      (function () {
+        var box = document.getElementById("heatmap");
+        var d = readJson("heatmap-data");
+        if (!d || !d.max) { markEmpty(box); return; }
+        var table = document.createElement("table");
+        table.className = "heatmap";
+        var head = table.insertRow();
+        head.appendChild(document.createElement("th"));
+        d.hours.forEach(function (h) {
+          var th = document.createElement("th");
+          th.textContent = h + "時";
+          head.appendChild(th);
+        });
+        d.days.forEach(function (day, i) {
+          var row = table.insertRow();
+          var th = document.createElement("th");
+          th.textContent = day;
+          row.appendChild(th);
+          d.counts[i].forEach(function (count, j) {
+            var td = row.insertCell();
+            td.textContent = count;
+            td.title = day + "曜 " + d.hours[j] + "時台：" + count + " 本";
+            if (count) td.style.background = alpha(accent, 0.15 + 0.85 * count / d.max);
+            else td.className = "zero";
+          });
+        });
+        box.appendChild(table);
       })();
 
       /* ---------------- 潜った場所の地図 ---------------- */

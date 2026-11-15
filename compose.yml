@@ -6,7 +6,7 @@ services:
     volumes:
       - .:/app
     ports:
-      - "8000:8000"
+      - "8001:8000"   # 手元の 8001 番 → コンテナの 8000 番（8000 番は Branchout Chat が使うため）
     env_file:
       - .env
     depends_on:
